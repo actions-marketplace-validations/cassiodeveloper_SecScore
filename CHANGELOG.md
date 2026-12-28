@@ -6,6 +6,75 @@ The format is based on semantic versioning and follows a simple chronological re
 
 ---
 
+## v0.6.1 — 2026-12
+
+### Changed
+
+* Package version bumped to `0.6.1`.
+
+### Fixed
+
+* **Checkmarx provider:** `--provider checkmarx` crashed with `ImportError` on every
+  run since v0.3.0. The v0.3.0 pagination fix overwrote `secscore/normalizers/checkmarx.py`
+  with a copy of the provider, removing `normalize()` and making the module import itself.
+  The normalizer is restored and the pagination fix now lives in
+  `secscore/adapters/checkmarx_provider.py`, so results past the first 1000 are no longer dropped.
+* Checkmarx findings are now marked `is_new`, like SARIF findings. Without it the engine
+  skipped every Checkmarx finding and the gate would have returned PASS / 100.
+* Checkmarx findings now carry `fingerprint` (the `resultHash`) and `metadata.rule_id`
+  (the `queryID`), so `deny_fingerprints` and `deny_rule_ids` apply to them.
+
+### Before you upgrade
+
+* Pipelines using `--provider checkmarx` stopped failing with an error and are now gated
+  on their Checkmarx findings. Expect real `FAIL` / `REVIEW` decisions where the job used
+  to crash.
+
+---
+
+## v0.6.0 — 2026-12
+
+### Changed
+
+* Package version bumped to `0.6.0`.
+* **Gate behavior:** SARIF findings are now evaluated by the rules of their own domain.
+  The bundled policies now hard-fail high-severity IaC findings as well as critical ones.
+  Custom policies that only list `critical` in their IaC rule should add `high` to keep
+  blocking them, since they were previously gated as SAST.
+* The Snyk example workflow now runs SecScore when Snyk exits with `1` (findings present).
+
+### Added
+
+* SARIF normalizer now infers a finding **domain** (`sast`, `sca`, `container`,
+  `iac`, `secret`) from the scanner name and rule tags, so the domain-based
+  `hard_fails` in the default policy (SCA / container / IaC / secret) actually
+  apply to SARIF input instead of every finding being treated as `sast`.
+* SARIF normalizer now emits `metadata.rule_id` and `metadata.tags`, aligning
+  `deny_rule_ids` suppression and tag-based rules (e.g. `SECRET_LEAK`) with SARIF.
+* SARIF normalizer now emits a deterministic `fingerprint` (preferring the SARIF
+  `fingerprints` / `partialFingerprints`, otherwise a stable derived hash),
+  enabling `deny_fingerprints` suppression and reliable hard-fail dedup.
+* SARIF severity mapping now honors `properties.security-severity` (CVSS score)
+  when an explicit severity is absent, and `confidence` / `fix_available` are
+  populated when the scanner provides them, feeding the scoring multipliers.
+
+### Fixed
+
+* Domain-, tag-, and fingerprint-based policy rules were silently no-ops on SARIF
+  input because the normalizer never populated those fields.
+* Scope SARIF partial fingerprints to the scanner, rule, and location. If you
+  saved a suppression from an unreleased build using a raw partial fingerprint,
+  regenerate the report and review the finding before replacing the old policy
+  entry. Full SARIF fingerprints and the existing derived fallback are unchanged.
+* Domain inference now matches whole tags instead of substrings, so tags such as
+  `CWE-150: ... Escape` or `csrf-token` no longer move a SAST finding to `sca` or `secret`.
+* SCA findings without dependency-scope data are treated as runtime, so critical/high
+  SCA findings from SARIF keep failing the default gate. Set `runtime: false` in the
+  result or rule properties to opt out.
+* `security-severity` is now also read from rule properties, where CodeQL publishes it.
+
+---
+
 ## v0.5.0 — 2026-07
 
 ### Added
